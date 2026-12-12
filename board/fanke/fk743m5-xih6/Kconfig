@@ -1,0 +1,15 @@
+if TARGET_FK743M5_XIH6
+
+config SYS_BOARD
+	default "fk743m5-xih6"
+
+config SYS_VENDOR
+	default "fanke"
+
+config SYS_SOC
+	default "stm32h7"
+
+config SYS_CONFIG_NAME
+	default "fk743m5-xih6"
+
+endif

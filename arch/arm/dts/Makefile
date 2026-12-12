@@ -1027,6 +1027,8 @@ dtb-$(CONFIG_ASPEED_AST2600) += \
 dtb-$(CONFIG_ASPEED_AST2700) += \
 	ast2700-evb.dtb
 
+dtb-$(CONFIG_TARGET_FK743M5_XIH6) += stm32h743-fk743m5-xih6.dtb
+
 dtb-$(CONFIG_STM32MP15X) += \
 	stm32mp157c-odyssey.dtb
 

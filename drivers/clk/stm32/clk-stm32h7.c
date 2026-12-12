@@ -14,12 +14,16 @@
 #include <asm/io.h>
 #include <dm/device_compat.h>
 #include <dm/root.h>
+#include <linux/bitfield.h>
 #include <linux/bitops.h>
+#include <linux/err.h>
+#include <linux/math64.h>
 
 #include <dt-bindings/clock/stm32h7-clks.h>
 
 /* must be equal to last peripheral clock index */
 #define LAST_PERIF_BANK SYSCFG_CK
+#define KERN_CLK_ID(id)	((id) - KERN_BANK + LAST_PERIF_BANK - PERIF_BANK + 1)
 
 /* RCC CR specific definitions */
 #define RCC_CR_HSION			BIT(0)
@@ -33,6 +37,9 @@
 
 #define RCC_CR_HSIDIV_MASK		GENMASK(4, 3)
 #define RCC_CR_HSIDIV_SHIFT		3
+
+#define STM32_HSI_RATE			64000000
+#define STM32_CSI_RATE			4000000
 
 #define RCC_CFGR_SW_MASK		GENMASK(2, 0)
 #define RCC_CFGR_SW_HSI			0
@@ -50,20 +57,14 @@
 
 #define RCC_PLLCKSELR_DIVM1_SHIFT	4
 #define RCC_PLLCKSELR_DIVM1_MASK	GENMASK(9, 4)
+#define RCC_PLLDIVR_DIVN_MASK		GENMASK(8, 0)
+#define RCC_PLLDIVR_DIVOUT_MASK		GENMASK(6, 0)
+#define RCC_PLLDIVR_DIVP_SHIFT		9
+#define RCC_PLLDIVR_DIVQ_SHIFT		16
+#define RCC_PLLDIVR_DIVR_SHIFT		24
 
-#define RCC_PLL1DIVR_DIVN1_MASK		GENMASK(8, 0)
-
-#define RCC_PLL1DIVR_DIVP1_SHIFT	9
-#define RCC_PLL1DIVR_DIVP1_MASK		GENMASK(15, 9)
-
-#define RCC_PLL1DIVR_DIVQ1_SHIFT	16
-#define RCC_PLL1DIVR_DIVQ1_MASK		GENMASK(22, 16)
-
-#define RCC_PLL1DIVR_DIVR1_SHIFT	24
-#define RCC_PLL1DIVR_DIVR1_MASK		GENMASK(30, 24)
-
-#define RCC_PLL1FRACR_FRACN1_SHIFT	3
-#define RCC_PLL1FRACR_FRACN1_MASK	GENMASK(15, 3)
+#define RCC_PLLFRACR_FRACN_MASK		GENMASK(15, 3)
+#define PLL_FRAC_DIV			8192
 
 #define RCC_PLLCFGR_PLL1RGE_SHIFT	2
 #define		PLL1RGE_1_2_MHZ		0
@@ -113,6 +114,8 @@
 #define		QSPISRC_PLL2_R_CK	2
 #define		QSPISRC_PER_CK		3
 
+#define RCC_D1CCIPR_SDMMCSEL		BIT(16)
+
 #define PWR_CR3				0x0c
 #define PWR_CR3_LDOEN			BIT(1)
 #define PWR_CR3_SCUEN			BIT(2)
@@ -123,6 +126,19 @@
 #define		VOS_SCALE_2		2
 #define		VOS_SCALE_1		3
 #define PWR_D3CR_VOSREADY		BIT(13)
+
+enum stm32_pll {
+	PLL1,
+	PLL2,
+	PLL3,
+	PLL_COUNT,
+};
+
+enum pll_output {
+	PLL_P,
+	PLL_Q,
+	PLL_R,
+};
 
 struct stm32_rcc_regs {
 	u32 cr;		/* 0x00 Source Control Register */
@@ -137,12 +153,10 @@ struct stm32_rcc_regs {
 	u32 reserved3;	/* 0x24 reserved */
 	u32 pllckselr;	/* 0x28 PLLs Clock Source Selection Register */
 	u32 pllcfgr;	/* 0x2c PLLs Configuration Register */
-	u32 pll1divr;	/* 0x30 PLL1 Dividers Configuration Register */
-	u32 pll1fracr;	/* 0x34 PLL1 Fractional Divider Register */
-	u32 pll2divr;	/* 0x38 PLL2 Dividers Configuration Register */
-	u32 pll2fracr;	/* 0x3c PLL2 Fractional Divider Register */
-	u32 pll3divr;	/* 0x40 PLL3 Dividers Configuration Register */
-	u32 pll3fracr;	/* 0x44 PLL3 Fractional Divider Register */
+	struct {
+		u32 divr;
+		u32 fracr;
+	} pll[PLL_COUNT]; /* 0x30-0x44 PLL divider and fractional registers */
 	u32 reserved4;	/* 0x48 reserved */
 	u32 d1ccipr;	/* 0x4c Domain 1 Kernel Clock Configuration Register */
 	u32 d2ccip1r;	/* 0x50 Domain 2 Kernel Clock Configuration Register */
@@ -406,11 +420,11 @@ int configure_clocks(struct udevice *dev)
 	pllckselr |= sys_pll_psc.divm << RCC_PLLCKSELR_DIVM1_SHIFT;
 	writel(pllckselr, &regs->pllckselr);
 
-	pll1divr |= (sys_pll_psc.divr - 1) << RCC_PLL1DIVR_DIVR1_SHIFT;
-	pll1divr |= (sys_pll_psc.divq - 1) << RCC_PLL1DIVR_DIVQ1_SHIFT;
-	pll1divr |= (sys_pll_psc.divp - 1) << RCC_PLL1DIVR_DIVP1_SHIFT;
+	pll1divr |= (sys_pll_psc.divr - 1) << RCC_PLLDIVR_DIVR_SHIFT;
+	pll1divr |= (sys_pll_psc.divq - 1) << RCC_PLLDIVR_DIVQ_SHIFT;
+	pll1divr |= (sys_pll_psc.divp - 1) << RCC_PLLDIVR_DIVP_SHIFT;
 	pll1divr |= (sys_pll_psc.divn - 1);
-	writel(pll1divr, &regs->pll1divr);
+	writel(pll1divr, &regs->pll[PLL1].divr);
 
 	pllcfgr |= PLL1RGE_4_8_MHZ << RCC_PLLCFGR_PLL1RGE_SHIFT;
 	pllcfgr |= RCC_PLLCFGR_DIVP1EN;
@@ -420,6 +434,8 @@ int configure_clocks(struct udevice *dev)
 
 	/* pll setup, enable it */
 	setbits_le32(&regs->cr, RCC_CR_PLL1ON);
+	while (!(readl(&regs->cr) & RCC_CR_PLL1RDY))
+		;
 
 	/* set HPRE (/2) DI clk --> 125MHz */
 	clrsetbits_le32(&regs->d1cfgr, RCC_D1CFGR_HPRE_MASK,
@@ -461,8 +477,6 @@ enum pllsrc {
 static const char * const pllsrc_name[PLLSRC_NB] = {
 	[HSE] = "clk-hse",
 	[LSE] = "clk-lse",
-	[HSI] = "clk-hsi",
-	[CSI] = "clk-csi",
 	[I2S] = "clk-i2s",
 	[TIMER] = "timer-clk"
 };
@@ -471,9 +485,13 @@ static ulong stm32_get_rate(struct stm32_rcc_regs *regs, enum pllsrc pllsrc)
 {
 	struct clk clk;
 	struct udevice *fixed_clock_dev = NULL;
-	u32 divider;
 	int ret;
 	const char *name = pllsrc_name[pllsrc];
+
+	if (pllsrc == HSI)
+		return STM32_HSI_RATE >> stm32_get_HSI_divider(regs);
+	if (pllsrc == CSI)
+		return STM32_CSI_RATE;
 
 	log_debug("pllsrc name %s\n", name);
 
@@ -481,99 +499,82 @@ static ulong stm32_get_rate(struct stm32_rcc_regs *regs, enum pllsrc pllsrc)
 	ret = uclass_get_device_by_name(UCLASS_CLK, name, &fixed_clock_dev);
 	if (ret) {
 		log_err("Can't find clk %s (%d)", name, ret);
-		return 0;
+		return ret;
 	}
 
 	ret = clk_request(fixed_clock_dev, &clk);
 	if (ret) {
 		log_err("Can't request %s clk (%d)", name, ret);
-		return 0;
+		return ret;
 	}
 
-	divider = 0;
-	if (pllsrc == HSI)
-		divider = stm32_get_HSI_divider(regs);
-
-	log_debug("divider %d rate %ld\n", divider, clk_get_rate(&clk));
-
-	return clk_get_rate(&clk) >> divider;
+	return clk_get_rate(&clk);
 };
 
-enum pll1_output {
-	PLL1_P_CK,
-	PLL1_Q_CK,
-	PLL1_R_CK,
-};
-
-static u32 stm32_get_PLL1_rate(struct stm32_rcc_regs *regs,
-			       enum pll1_output output)
+static ulong stm32_get_pllsrc_rate(struct stm32_rcc_regs *regs, u32 pllckselr)
 {
-	ulong pllsrc = 0;
-	u32 divm1, divn1, divp1, divq1, divr1, fracn1;
-	ulong vco, rate;
-
-	/* get the PLLSRC */
-	switch (readl(&regs->pllckselr) & RCC_PLLCKSELR_PLLSRC_MASK) {
+	switch (pllckselr & RCC_PLLCKSELR_PLLSRC_MASK) {
 	case RCC_PLLCKSELR_PLLSRC_HSI:
-		pllsrc = stm32_get_rate(regs, HSI);
-		break;
+		return stm32_get_rate(regs, HSI);
 	case RCC_PLLCKSELR_PLLSRC_CSI:
-		pllsrc = stm32_get_rate(regs, CSI);
-		break;
+		return stm32_get_rate(regs, CSI);
 	case RCC_PLLCKSELR_PLLSRC_HSE:
-		pllsrc = stm32_get_rate(regs, HSE);
-		break;
-	case RCC_PLLCKSELR_PLLSRC_NO_CLK:
-		/* shouldn't happen */
-		log_err("wrong value for RCC_PLLCKSELR register\n");
-		pllsrc = 0;
-		break;
+		return stm32_get_rate(regs, HSE);
+	default:
+		log_err("no PLL input clock selected\n");
+		return -ENODEV;
+	}
+}
+
+static ulong stm32_get_PLL_rate(struct stm32_rcc_regs *regs, enum stm32_pll pll,
+			       enum pll_output output)
+{
+	static const u8 out_shift[] = {
+		[PLL_P] = RCC_PLLDIVR_DIVP_SHIFT,
+		[PLL_Q] = RCC_PLLDIVR_DIVQ_SHIFT,
+		[PLL_R] = RCC_PLLDIVR_DIVR_SHIFT,
+	};
+	u32 pllckselr = readl(&regs->pllckselr);
+	u32 pllcfgr = readl(&regs->pllcfgr);
+	u32 divr, divm, divn, divout, fracn = 0;
+	ulong pllsrc;
+
+	if (pll >= PLL_COUNT || output >= ARRAY_SIZE(out_shift)) {
+		log_err("invalid PLL or output index\n");
+		return -EINVAL;
+	}
+	/* RDY bits are spaced by two, with three output gates per PLL. */
+	if (!(readl(&regs->cr) & (RCC_CR_PLL1RDY << (2 * pll))) ||
+	    !(pllcfgr & (RCC_PLLCFGR_DIVP1EN << (3 * pll + output)))) {
+		log_err("PLL%u_%c is not available\n", pll + 1, "PQR"[output]);
+		return -ENODEV;
 	}
 
-	/* pllsrc = 0 ? no need to go ahead */
-	if (!pllsrc)
+	divm = FIELD_GET(RCC_PLLCKSELR_DIVM1_MASK, pllckselr >> (8 * pll));
+	pllsrc = stm32_get_pllsrc_rate(regs, pllckselr);
+	if (IS_ERR_VALUE(pllsrc))
 		return pllsrc;
-
-	/* get divm1, divp1, divn1 and divr1 */
-	divm1 = readl(&regs->pllckselr) & RCC_PLLCKSELR_DIVM1_MASK;
-	divm1 = divm1 >> RCC_PLLCKSELR_DIVM1_SHIFT;
-
-	divn1 = (readl(&regs->pll1divr) & RCC_PLL1DIVR_DIVN1_MASK) + 1;
-
-	divp1 = readl(&regs->pll1divr) & RCC_PLL1DIVR_DIVP1_MASK;
-	divp1 = (divp1 >> RCC_PLL1DIVR_DIVP1_SHIFT) + 1;
-
-	divq1 = readl(&regs->pll1divr) & RCC_PLL1DIVR_DIVQ1_MASK;
-	divq1 = (divq1 >> RCC_PLL1DIVR_DIVQ1_SHIFT) + 1;
-
-	divr1 = readl(&regs->pll1divr) & RCC_PLL1DIVR_DIVR1_MASK;
-	divr1 = (divr1 >> RCC_PLL1DIVR_DIVR1_SHIFT) + 1;
-
-	fracn1 = readl(&regs->pll1fracr) & RCC_PLL1FRACR_FRACN1_MASK;
-	fracn1 = (fracn1 >> RCC_PLL1FRACR_FRACN1_SHIFT) + 1;
-
-	vco = (pllsrc / divm1) * divn1;
-	rate = (pllsrc * fracn1) / (divm1 * 8192);
-
-	log_debug("divm1 = %d divn1 = %d divp1 = %d divq1 = %d divr1 = %d\n",
-		  divm1, divn1, divp1, divq1, divr1);
-	log_debug("fracn1 = %d vco = %ld rate = %ld\n",
-		  fracn1, vco, rate);
-
-	switch (output) {
-	case PLL1_P_CK:
-		return (vco + rate) / divp1;
-		break;
-	case PLL1_Q_CK:
-		return (vco + rate) / divq1;
-		break;
-
-	case PLL1_R_CK:
-		return (vco + rate) / divr1;
-		break;
+	if (!pllsrc || !divm) {
+		log_err("PLL%u has a zero input rate or divider\n", pll + 1);
+		return -EINVAL;
 	}
 
-	return -EINVAL;
+	divr = readl(&regs->pll[pll].divr);
+	divn = FIELD_GET(RCC_PLLDIVR_DIVN_MASK, divr) + 1;
+	divout = ((divr >> out_shift[output]) & RCC_PLLDIVR_DIVOUT_MASK) + 1;
+	if (pllcfgr & BIT(4 * pll))
+		fracn = FIELD_GET(RCC_PLLFRACR_FRACN_MASK, readl(&regs->pll[pll].fracr));
+
+	return div_u64((u64)pllsrc * (divn * PLL_FRAC_DIV + fracn),
+		       divm * divout * PLL_FRAC_DIV);
+}
+
+static ulong stm32_get_sdmmc_rate(struct stm32_rcc_regs *regs)
+{
+	if (readl(&regs->d1ccipr) & RCC_D1CCIPR_SDMMCSEL)
+		return stm32_get_PLL_rate(regs, PLL2, PLL_R);
+
+	return stm32_get_PLL_rate(regs, PLL1, PLL_Q);
 }
 
 static u32 stm32_get_apb_psc(struct stm32_rcc_regs *regs, enum apb apb)
@@ -655,7 +656,7 @@ static ulong stm32_clk_get_rate(struct clk *clk)
 	source = readl(&regs->cfgr) & RCC_CFGR_SW_MASK;
 	switch (source) {
 	case RCC_CFGR_SW_PLL1:
-		sysclk = stm32_get_PLL1_rate(regs, PLL1_P_CK);
+		sysclk = stm32_get_PLL_rate(regs, PLL1, PLL_P);
 		break;
 	case RCC_CFGR_SW_HSE:
 		sysclk = stm32_get_rate(regs, HSE);
@@ -670,8 +671,7 @@ static ulong stm32_clk_get_rate(struct clk *clk)
 		break;
 	}
 
-	/* sysclk = 0 ? no need to go ahead */
-	if (!sysclk)
+	if (!sysclk || IS_ERR_VALUE(sysclk))
 		return sysclk;
 
 	dev_dbg(clk->dev, "system clock: source = %d freq = %ld\n",
@@ -699,8 +699,18 @@ static ulong stm32_clk_get_rate(struct clk *clk)
 
 	switch (gate_offset) {
 	case RCC_AHB3ENR:
-	case RCC_AHB1ENR:
+		if (clk->id == KERN_CLK_ID(SDMMC1_CK))
+			return stm32_get_sdmmc_rate(regs);
+		return sysclk;
+		break;
+
 	case RCC_AHB2ENR:
+		if (clk->id == KERN_CLK_ID(SDMMC2_CK))
+			return stm32_get_sdmmc_rate(regs);
+		return sysclk;
+		break;
+
+	case RCC_AHB1ENR:
 	case RCC_AHB4ENR:
 		return sysclk;
 		break;
@@ -856,8 +866,7 @@ static int stm32_clk_of_xlate(struct clk *clk,
 		 * and kernel clocks are consecutive
 		 */
 		if (clk->id >= KERN_BANK) {
-			clk->id -= KERN_BANK;
-			clk->id += LAST_PERIF_BANK - PERIF_BANK + 1;
+			clk->id = KERN_CLK_ID(clk->id);
 		} else {
 			clk->id -= PERIF_BANK;
 		}

@@ -18,6 +18,7 @@
 #include <dm/pinctrl.h>
 #include <linux/bitops.h>
 #include <linux/delay.h>
+#include <linux/err.h>
 #include <linux/libfdt.h>
 #include <mmc.h>
 #include <reset.h>
@@ -607,8 +608,15 @@ static int stm32_sdmmc2_set_ios(struct udevice *dev)
 	struct mmc *mmc = mmc_get_mmc_dev(dev);
 	struct stm32_sdmmc2_plat *plat = dev_get_plat(dev);
 	u32 desired = mmc->clock;
-	u32 sys_clock = clk_get_rate(&plat->clk);
+	ulong sys_clock = clk_get_rate(&plat->clk);
 	u32 clk = 0;
+	int ret;
+
+	if (!sys_clock || IS_ERR_VALUE(sys_clock)) {
+		ret = sys_clock ? (int)sys_clock : -EINVAL;
+		dev_err(dev, "invalid SDMMC kernel clock rate: %d\n", ret);
+		return ret;
+	}
 
 	dev_dbg(dev, "bus_with = %d, clock = %d\n",
 		mmc->bus_width, mmc->clock);

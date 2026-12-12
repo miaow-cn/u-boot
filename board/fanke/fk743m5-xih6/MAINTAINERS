@@ -1,0 +1,6 @@
+FANKE FK743M5-XIH6 BOARD
+S:	Orphan
+F:	board/fanke/fk743m5-xih6/
+F:	include/configs/fk743m5-xih6.h
+F:	configs/fk743m5-xih6_defconfig
+F:	arch/arm/dts/stm32h743-fk743m5-xih6*
