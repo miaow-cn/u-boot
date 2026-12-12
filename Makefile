@@ -2501,16 +2501,18 @@ SYSTEM_MAP = \
 System.map:	u-boot
 		@$(call SYSTEM_MAP,$<) > $@
 
-# ARM relocations should all be R_ARM_RELATIVE (32-bit) or
-# R_AARCH64_RELATIVE (64-bit).
+# ARM XIP has no relocations. Other ARM images use only relative relocations.
 checkarmreloc: u-boot
 	@RELOC="`$(READELF) -r -W $< | cut -d ' ' -f 4 | \
 		grep R_A | sort -u`"; \
-	if test "$$RELOC" != "R_ARM_RELATIVE" -a \
-		 "$$RELOC" != "R_AARCH64_RELATIVE"; then \
-		echo "$< contains unexpected relocations: $$RELOC"; \
-		false; \
-	fi
+	if test "$(CONFIG_ARMV7M_XIP)" = y; then \
+		test -z "$$RELOC" && exit 0; \
+	elif test "$$RELOC" = "R_ARM_RELATIVE" -o \
+		  "$$RELOC" = "R_AARCH64_RELATIVE"; then \
+		exit 0; \
+	fi; \
+	echo "$< contains unexpected relocations: $$RELOC"; \
+	false
 
 tools/version.h: include/version.h FORCE
 	$(Q)mkdir -p $(dir $@)

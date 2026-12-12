@@ -37,6 +37,7 @@ Currently the following boards are supported:
  + stm32h743i-discovery
  + stm32h743i-evaluation
  + stm32h750i-art-pi
+ + fanke-fk743m5-xih6
 
 Boot Sequences
 --------------
@@ -78,12 +79,29 @@ defconfig_file :
    + **stm32h743-disco_defconfig**
    + **stm32h743-eval_defconfig**
    + **stm32h750-art-pi_defconfig**
+   + **fk743m5-xih6_defconfig**
 
 +-----------+-------+
 | FSBL      | OS    |
 +-----------+-------+
 |U-Boot     | Linux |
 +-----------+-------+
+
+FK743M5-XIH6 memory layout
+-------------------------
+
+Flash ``u-boot-dtb.bin`` at ``0x08000000``. U-Boot executes in place from
+internal flash. Writable data, stacks, heaps and the runtime control DTB
+use AXI SRAM (``0x24000000``–``0x2407ffff``). TCM is not used.
+
+SDRAM is still initialized at startup and remains available for payloads.
+Before loading a payload, the entire 32 MiB can be tested::
+
+   dcache off; mtest c0000000 c2000000 55aa55aa 2; dcache on
+
+The end address is exclusive. Restore the original D-cache state after testing.
+In ``bdinfo``, ``reloc off`` is zero. ``relocaddr`` is the AXI SRAM reservation
+top, not the address of the executing code.
 
 Build Procedure
 ---------------

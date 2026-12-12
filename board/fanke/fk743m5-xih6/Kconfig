@@ -1,5 +1,8 @@
 if TARGET_FK743M5_XIH6
 
+config ARMV7M_XIP
+	default y
+
 config SYS_BOARD
 	default "fk743m5-xih6"
 
@@ -11,5 +14,8 @@ config SYS_SOC
 
 config SYS_CONFIG_NAME
 	default "fk743m5-xih6"
+
+config SYS_LDSCRIPT
+	default "board/fanke/fk743m5-xih6/u-boot.lds" if ARMV7M_XIP
 
 endif

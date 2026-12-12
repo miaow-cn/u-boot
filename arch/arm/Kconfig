@@ -377,6 +377,15 @@ config CPU_V7M
 	bool
 	select CPU_V7M_V8M
 
+config ARMV7M_XIP
+	bool
+	depends on CPU_V7M && EXPERT && !SPL
+	select SKIP_RELOCATE
+	help
+	  Execute U-Boot proper from its link address. The board must provide
+	  a linker script with separate RAM addresses for .data and .bss,
+	  and reserve runtime memory independently of the image.
+
 config CPU_V7R
 	bool
 	select HAS_THUMB2

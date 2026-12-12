@@ -3,6 +3,18 @@
 #include <dm.h>
 #include <init.h>
 #include <log.h>
+#include <asm/global_data.h>
+
+DECLARE_GLOBAL_DATA_PTR;
+
+int arch_setup_dest_addr(void)
+{
+	/* Keep the SDRAM map for payloads, but reserve U-Boot's RAM on-chip. */
+	if (IS_ENABLED(CONFIG_ARMV7M_XIP))
+		gd->relocaddr = CFG_SYS_AXI_SRAM_BASE + CFG_SYS_AXI_SRAM_SIZE;
+
+	return 0;
+}
 
 int dram_init(void)
 {

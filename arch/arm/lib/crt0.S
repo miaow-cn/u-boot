@@ -10,6 +10,9 @@
 #include <linux/linkage.h>
 #include <asm/assembler.h>
 #include <system-constants.h>
+#ifdef CONFIG_ARMV7M_XIP
+#include <asm/armv7m.h>
+#endif
 
 /*
  * This file handles the target-independent stages of the U-Boot
@@ -107,6 +110,20 @@ ENTRY(_main)
 #endif
 	bic	r0, r0, #7	/* 8-byte alignment for ABI compliance */
 	mov	sp, r0
+#ifdef CONFIG_ARMV7M_XIP
+	/* Keep exception vectors in flash and initialize writable data. */
+	ldr	r0, =_start
+	ldr	r1, =V7M_SCB_BASE
+	str	r0, [r1, #V7M_SCB_VTOR]
+	dsb
+	isb
+	ldr	r0, =__xip_data_start
+	ldr	r1, =__xip_data_load
+	ldr	r2, =__xip_data_end
+	subs	r2, r2, r0
+	bl	memcpy
+	mov	r0, sp
+#endif
 	bl	board_init_f_alloc_reserve
 	mov	sp, r0
 	/* set up gd here, outside any C code */
@@ -137,6 +154,7 @@ ENTRY(_main)
 	mov	sp, r0
 	ldr	r9, [r9, #GD_NEW_GD]		/* r9 <- gd->new_gd */
 
+#ifndef CONFIG_ARMV7M_XIP
 	adr	lr, here
 #if defined(CONFIG_POSITION_INDEPENDENT)
 	adr	r0, _main
@@ -168,6 +186,7 @@ here:
  */
 
 	bl	relocate_vectors
+#endif
 
 /* Set up final (full) environment */
 

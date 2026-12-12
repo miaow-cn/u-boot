@@ -110,7 +110,9 @@ PLATFORM_LIBS := arch/arm/lib/eabi_compat.o \
 endif
 
 # needed for relocation
+ifndef CONFIG_ARMV7M_XIP
 LDFLAGS_u-boot += -pie
+endif
 
 ifeq ($(CONFIG_ARM64),y)
 # U-Boot uses fixed 4K granules, so we force the linker to match.
