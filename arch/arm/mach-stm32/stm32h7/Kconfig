@@ -2,6 +2,7 @@ if STM32H7
 
 config TARGET_FK743M5_XIH6
 	bool "Fanke FK743M5-XIH6 board"
+	select EVENT
 	help
 	  Enable the Fanke FK743M5-XIH6
 

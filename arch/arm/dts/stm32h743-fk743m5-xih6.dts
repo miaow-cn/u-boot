@@ -3,6 +3,7 @@
 /dts-v1/;
 #include "stm32h743.dtsi"
 #include "stm32h7-pinctrl.dtsi"
+#include <dt-bindings/gpio/gpio.h>
 
 / {
 	model = "Fanke FK743M5-XIH6";
@@ -21,6 +22,16 @@
 	memory@c0000000 {
 		device_type = "memory";
 		reg = <0xc0000000 0x02000000>;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		led-status {
+			label = "blue:status";
+			gpios = <&gpioc 13 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
 	};
 
 	v3v3: regulator-v3v3 {

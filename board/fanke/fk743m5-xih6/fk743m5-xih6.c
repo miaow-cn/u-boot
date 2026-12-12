@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0+
 
 #include <dm.h>
+#include <event.h>
 #include <init.h>
+#include <led.h>
 #include <log.h>
 #include <asm/global_data.h>
 
@@ -38,3 +40,22 @@ int dram_init_banksize(void)
 {
 	return fdtdec_setup_memory_banksize();
 }
+
+#if IS_ENABLED(CONFIG_LED_SW_BLINK)
+static int status_led_start(void)
+{
+	struct udevice *dev;
+	int ret;
+
+	ret = led_get_by_label("blue:status", &dev);
+	if (!ret)
+		ret = led_set_period(dev, 500);
+	if (!ret)
+		ret = led_set_state(dev, LEDST_BLINK);
+	if (ret)
+		log_err("Status LED init failed: %d\n", ret);
+
+	return ret;
+}
+EVENT_SPY_SIMPLE(EVT_MAIN_LOOP, status_led_start);
+#endif
