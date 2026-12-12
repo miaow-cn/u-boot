@@ -26,19 +26,19 @@
 					     MWIDTH_16
 					     BANKS_4
 					     CAS_3
-					     SDCLK_3
+					     SDCLK_2
 					     RD_BURST_EN
 					     RD_PIPE_DL_1>;
-		/* PLL1_Q = 250 MHz; SDCLK = 250 / 3 MHz (12 ns). */
+		/* PLL2_R / 2 = 100 MHz; TWR >= TRAS - TRCD. */
 		st,sdram-timing = /bits/ 8 <TMRD_2
-					    TXSR_7
-					    TRAS_4
+					    TXSR_8
+					    TRAS_5
 					    TRC_6
 					    TRP_2
-					    TWR_2
+					    TWR_3
 					    TRCD_2>;
-		/* floor(64 ms / 8192 * 83333333 Hz) - 20, up to 85 C. */
-		st,sdram-refcount = <631>;
+		/* floor(64 ms / 8192 * 100000000 Hz) - 20, up to 85 C. */
+		st,sdram-refcount = <761>;
 	};
 };
 

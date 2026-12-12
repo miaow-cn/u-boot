@@ -103,6 +103,9 @@ The end address is exclusive. Restore the original D-cache state after testing.
 In ``bdinfo``, ``reloc off`` is zero. ``relocaddr`` is the AXI SRAM reservation
 top, not the address of the executing code.
 
+Use ``clk dump`` to show the RCC clock sources and frequencies in Hz.
+FMC, QUADSPI and SDMMC rates are kernel clocks, before peripheral division.
+
 Build Procedure
 ---------------
 
