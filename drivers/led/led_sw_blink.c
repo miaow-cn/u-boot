@@ -75,7 +75,7 @@ int led_sw_set_period(struct udevice *dev, int period_ms)
 				half_period_us, sw_blink->cyclic_name);
 	} else {
 		sw_blink->cyclic.delay_us = half_period_us;
-		sw_blink->cyclic.start_time_us = timer_get_us();
+		sw_blink->cyclic.start_time_us = get_timer_us(0);
 	}
 
 	sw_blink->state = LED_SW_BLINK_ST_NOT_READY;

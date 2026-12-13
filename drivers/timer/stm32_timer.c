@@ -59,7 +59,7 @@ static u64 stm32_timer_get_count(struct udevice *dev)
 	struct stm32_timer_priv *priv = dev_get_priv(dev);
 	struct stm32_timer_regs *regs = priv->base;
 
-	return readl(&regs->cnt);
+	return timer_conv_64(readl(&regs->cnt));
 }
 
 static int stm32_timer_probe(struct udevice *dev)

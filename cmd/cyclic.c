@@ -10,12 +10,12 @@
 
 #include <command.h>
 #include <cyclic.h>
-#include <div64.h>
 #include <malloc.h>
 #include <time.h>
 #include <vsprintf.h>
 #include <linux/delay.h>
 #include <linux/kernel.h>
+#include <linux/math64.h>
 #include <asm/global_data.h>
 
 DECLARE_GLOBAL_DATA_PTR;
@@ -69,10 +69,10 @@ static int do_cyclic_list(struct cmd_tbl *cmdtp, int flag, int argc,
 
 	hlist_for_each_entry_safe(cyclic, tmp, &gd->cyclic_list, list) {
 		cnt = cyclic->run_cnt * 1000000ULL * 100ULL;
-		freq = lldiv(cnt, timer_get_us() - cyclic->start_time_us);
-		printf("function: %s, cpu-time: %lld us, frequency: %lld.%02d times/s\n",
+		freq = div64_u64(cnt, get_timer_us(cyclic->start_time_us));
+		printf("function: %s, cpu-time: %lld us, frequency: %llu.%02llu times/s\n",
 		       cyclic->name, cyclic->cpu_time_us,
-		       lldiv(freq, 100), do_div(freq, 100));
+		       freq / 100, freq % 100);
 	}
 
 	return 0;
