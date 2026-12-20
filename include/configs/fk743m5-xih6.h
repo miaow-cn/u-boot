@@ -23,7 +23,7 @@
 	"pxefile_addr_r=0xc1020000\0"          \
 	"ramdisk_addr_r=0xc1100000\0"          \
 	"spi_addr_r=0xc1800000\0"              \
-	"rescueargs=console=ttySTM0,115200 rdinit=/init\0" \
+	"rescueargs=console=ttyGS0 rdinit=/init\0" \
 	"bootcmd_sd=" \
 		"if mmc dev 0 && mmc rescan; then " \
 			"sysboot mmc 0:1 fat ${scriptaddr} /extlinux/extlinux.conf; " \
