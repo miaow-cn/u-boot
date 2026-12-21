@@ -2,22 +2,6 @@
 
 #include <stm32h7-u-boot.dtsi>
 
-&usart1 {
-	bootph-all;
-};
-
-&usart1_pins_b {
-	bootph-all;
-
-	pins1 {
-		bootph-all;
-	};
-
-	pins2 {
-		bootph-all;
-	};
-};
-
 &fmc {
 	/* W9825G6KH: 4 banks x 8192 rows x 512 columns x 16 bits. */
 	bank@0 {

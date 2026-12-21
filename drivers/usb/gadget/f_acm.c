@@ -16,6 +16,7 @@
 #include <malloc.h>
 #include <memalign.h>
 #include <stdio_dev.h>
+#include <time.h>
 #include <version.h>
 #include <watchdog.h>
 
@@ -25,6 +26,7 @@
 #include <linux/usb/cdc.h>
 
 #define REQ_SIZE_MAX	512
+#define ACM_DTR_SETTLE_MS	50
 
 struct f_acm {
 	int ctrl_id;
@@ -47,6 +49,7 @@ struct f_acm {
 
 	struct usb_cdc_line_coding line_coding;
 	u16 handshake_bits;
+	ulong dtr_start;
 #define ACM_CTRL_RTS	BIT(1)	/* unused with full duplex */
 #define ACM_CTRL_DTR	BIT(0)	/* host is ready for data r/w */
 
@@ -293,6 +296,9 @@ static void acm_rx_complete(struct usb_ep *ep, struct usb_request *req)
 {
 	struct f_acm *f_acm = req->context;
 
+	if (req->status)
+		return;
+
 	buf_push(&f_acm->rx_buf, req->buf, req->actual);
 
 	/* Queue RX req again */
@@ -427,6 +433,10 @@ static int acm_setup(struct usb_function *f, const struct usb_ctrlrequest *ctrl)
 
 		value = 0;
 
+		if (IS_ENABLED(CONFIG_USB_ACM_CONSOLE_NONBLOCKING) &&
+		    (w_value & ACM_CTRL_DTR) &&
+		    !(f_acm->handshake_bits & ACM_CTRL_DTR))
+			f_acm->dtr_start = get_timer(0);
 		f_acm->handshake_bits = w_value;
 
 		break;
@@ -451,6 +461,8 @@ static void acm_disable(struct usb_function *f)
 {
 	struct f_acm *f_acm = func_to_acm(f);
 
+	f_acm->connected = false;
+	f_acm->handshake_bits = 0;
 	usb_ep_disable(f_acm->ep_out);
 	usb_ep_disable(f_acm->ep_in);
 	usb_ep_disable(f_acm->ep_notify);
@@ -496,6 +508,11 @@ static void __acm_tx(struct f_acm *f_acm)
 		if (!(f_acm->handshake_bits & ACM_CTRL_DTR))
 			break;
 
+		/* The host can assert DTR before configuring the TTY. */
+		if (IS_ENABLED(CONFIG_USB_ACM_CONSOLE_NONBLOCKING) &&
+		    (!f_acm->tx_on ||
+		     get_timer(f_acm->dtr_start) < ACM_DTR_SETTLE_MS))
+			break;
 		if (!f_acm->tx_on)
 			continue;
 
@@ -514,7 +531,7 @@ static void __acm_tx(struct f_acm *f_acm)
 		/* Do not reset the watchdog, if TX is stuck there is probably
 		 * a real issue.
 		 */
-	} while (1);
+	} while (!IS_ENABLED(CONFIG_USB_ACM_CONSOLE_NONBLOCKING));
 }
 
 static bool acm_connected(struct stdio_dev *dev)
@@ -574,7 +591,10 @@ static int acm_stdio_tstc(struct stdio_dev *dev)
 {
 	struct f_acm *f_acm = stdio_to_acm(dev);
 
-	dm_usb_gadget_handle_interrupts(f_acm->udc);
+	if (IS_ENABLED(CONFIG_USB_ACM_CONSOLE_NONBLOCKING) && f_acm->connected)
+		__acm_tx(f_acm);
+	else
+		dm_usb_gadget_handle_interrupts(f_acm->udc);
 
 	return (f_acm->rx_buf.size > 0);
 }
@@ -649,9 +669,10 @@ static int acm_stdio_start(struct stdio_dev *dev)
 	if (default_acm_function)
 		dev->priv = default_acm_function;
 	else
-		return -ENODEV;
+		goto unregister;
 
-	while (!acm_connected(dev)) {
+	while (!IS_ENABLED(CONFIG_USB_ACM_CONSOLE_NONBLOCKING) &&
+	       !acm_connected(dev)) {
 		if (ctrlc())
 			return -ECANCELED;
 
@@ -659,6 +680,10 @@ static int acm_stdio_start(struct stdio_dev *dev)
 	}
 
 	return 0;
+
+unregister:
+	g_dnl_unregister();
+	return -ENODEV;
 }
 
 static int acm_stdio_stop(struct stdio_dev *dev)

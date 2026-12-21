@@ -39,6 +39,15 @@ Currently the following boards are supported:
  + stm32h750i-art-pi
  + fanke-fk743m5-xih6
 
+FK743M5-XIH6 console
+--------------------
+
+Use a data cable on the board's USB-C port and open the CDC ACM device
+(``/dev/ttyACM*`` on Linux). Press Space during the countdown to stop
+autoboot. Without a USB host, autoboot proceeds normally. USART1 is not
+a console. The USB device disconnects when Linux takes over and
+enumerates its own console.
+
 Boot Sequences
 --------------
 

@@ -31,6 +31,7 @@
 #define RCC_CR_HSIRDY			BIT(2)
 #define RCC_CR_CSION			BIT(7)
 #define RCC_CR_CSIRDY			BIT(8)
+#define RCC_CR_HSI48ON			BIT(12)
 #define RCC_CR_HSI48RDY			BIT(13)
 
 #define RCC_CR_HSEON			BIT(16)
@@ -121,6 +122,9 @@
 #define RCC_D1CCIPR_CKPERSEL_MASK	GENMASK(29, 28)
 
 #define RCC_D2CCIP2R_USART16SEL_MASK	GENMASK(5, 3)
+#define RCC_D2CCIP2R_USBSEL_MASK	GENMASK(21, 20)
+#define RCC_D2CCIP2R_USBSEL_HSI48	3
+#define RCC_AHB1LPENR_USB2OTGHSULPILPEN	BIT(28)
 #define RCC_BDCR_LSERDY			BIT(1)
 #define RCC_CSR_LSIRDY			BIT(1)
 
@@ -222,6 +226,8 @@ struct stm32_rcc_regs {
 	u32 apb1henr;	/* 0xec APB1 high Clock Register */
 	u32 apb2enr;	/* 0xf0 APB2 Clock Register */
 	u32 apb4enr;	/* 0xf4 APB4 Clock Register */
+	u32 reserved10[2];
+	u32 ahb1lpenr;	/* 0x100 AHB1 Sleep Clock Register */
 };
 
 #define RCC_AHB3ENR	offsetof(struct stm32_rcc_regs, ahb3enr)
@@ -988,6 +994,21 @@ static int stm32_clk_enable(struct clk *clk)
 	u32 gate_offset;
 	u32 gate_bit_index;
 	unsigned long clk_id = clk->id;
+	int ret;
+
+	if (clk_id == KERN_CLK_ID(USB2OTG_CK)) {
+		setbits_le32(&regs->cr, RCC_CR_HSI48ON);
+		ret = stm32_clk_wait(clk->dev, &regs->cr, RCC_CR_HSI48RDY,
+				     RCC_CR_HSI48RDY);
+		if (ret)
+			return ret;
+
+		clrsetbits_le32(&regs->d2ccip2r, RCC_D2CCIP2R_USBSEL_MASK,
+				FIELD_PREP(RCC_D2CCIP2R_USBSEL_MASK,
+					   RCC_D2CCIP2R_USBSEL_HSI48));
+		/* USB2 uses the internal FS PHY, not ULPI. */
+		clrbits_le32(&regs->ahb1lpenr, RCC_AHB1LPENR_USB2OTGHSULPILPEN);
+	}
 
 	gate_offset = clk_map[clk_id].gate_offset;
 	gate_bit_index = clk_map[clk_id].gate_bit_idx;

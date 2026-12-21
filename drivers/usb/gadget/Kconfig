@@ -229,6 +229,13 @@ config USB_FUNCTION_ACM
 	  interoperate with MS-Windows hosts or with the Linux-USB "cdc-acm"
 	  driver.
 
+config USB_ACM_CONSOLE_NONBLOCKING
+	bool "Do not wait for a USB ACM host"
+	depends on USB_FUNCTION_ACM
+	help
+	  Continue booting without a USB host and service queued console output
+	  while polling for input instead of waiting for USB transfers.
+
 endif # USB_GADGET_DOWNLOAD
 
 config USB_ETHER

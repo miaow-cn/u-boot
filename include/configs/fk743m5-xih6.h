@@ -16,6 +16,9 @@
 #include <config_distro_bootcmd.h>
 
 #define CFG_EXTRA_ENV_SETTINGS                 \
+	"stdin=usbacm,nulldev\0"                \
+	"stdout=usbacm,nulldev\0"               \
+	"stderr=usbacm,nulldev\0"               \
 	"kernel_addr_r=0xc0008000\0"           \
 	"fdtfile=stm32h743-fk743m5-xih6.dtb\0" \
 	"fdt_addr_r=0xc1000000\0"              \

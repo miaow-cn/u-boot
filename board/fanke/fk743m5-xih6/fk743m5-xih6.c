@@ -3,8 +3,10 @@
 #include <dm.h>
 #include <event.h>
 #include <init.h>
+#include <iomux.h>
 #include <led.h>
 #include <log.h>
+#include <stdio.h>
 #include <asm/global_data.h>
 
 DECLARE_GLOBAL_DATA_PTR;
@@ -40,6 +42,18 @@ int dram_init_banksize(void)
 {
 	return fdtdec_setup_memory_banksize();
 }
+
+#if IS_ENABLED(CONFIG_USB_FUNCTION_ACM)
+void board_quiesce_devices(void)
+{
+	int file;
+
+	for (file = 0; file < MAX_FILES; file++) {
+		if (iomux_doenv(file, "nulldev"))
+			log_err("Failed to release USB console stream %d\n", file);
+	}
+}
+#endif
 
 #if IS_ENABLED(CONFIG_LED_SW_BLINK)
 static int status_led_start(void)

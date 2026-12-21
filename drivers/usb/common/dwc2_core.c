@@ -13,11 +13,13 @@
 int dwc2_core_reset(struct dwc2_core_regs *regs)
 {
 	u32 snpsid;
+	u32 gusbcfg = readl(&regs->global_regs.gusbcfg);
 	int ret;
 	bool host_mode = false;
 
-	if (!(readl(&regs->global_regs.gotgctl) & GOTGCTL_CONID_B) ||
-	    (readl(&regs->global_regs.gusbcfg) & GUSBCFG_FORCEHOSTMODE))
+	if ((gusbcfg & GUSBCFG_FORCEHOSTMODE) ||
+	    (!(gusbcfg & GUSBCFG_FORCEDEVMODE) &&
+	     !(readl(&regs->global_regs.gotgctl) & GOTGCTL_CONID_B)))
 		host_mode = true;
 
 	/* Core Soft Reset */

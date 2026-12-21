@@ -44,15 +44,22 @@ static inline void dwc2_udc_ep0_zlp(struct dwc2_udc *dev)
 
 static void dwc2_udc_pre_setup(void)
 {
+	u32 size = FIELD_PREP(DXEPTSIZ_PKTCNT_MASK, 1) |
+		   sizeof(struct usb_ctrlrequest);
+	u32 ctl = DXEPCTL_EPENA;
+
 	debug_cond(DEBUG_IN_EP,
 		   "%s : Prepare Setup packets.\n", __func__);
 
-	writel(FIELD_PREP(DXEPTSIZ_PKTCNT_MASK, 1) | sizeof(struct usb_ctrlrequest),
-	       &reg->device_regs.out_endp[EP0_CON].doeptsiz);
+	if (the_controller->pdata->stm32h7_fs_phy) {
+		size |= FIELD_PREP(DOEPTSIZ0_SUPCNT_MASK, 1);
+		ctl |= DXEPCTL_CNAK | DXEPCTL_USBACTEP;
+	}
+	writel(size, &reg->device_regs.out_endp[EP0_CON].doeptsiz);
 	writel(phys_to_bus((unsigned long)usb_ctrl_dma_addr),
 	       &reg->device_regs.out_endp[EP0_CON].doepdma);
 
-	setbits_le32(&reg->device_regs.out_endp[EP0_CON].doepctl, DXEPCTL_EPENA);
+	setbits_le32(&reg->device_regs.out_endp[EP0_CON].doepctl, ctl);
 
 	debug_cond(DEBUG_EP0 != 0, "%s:EP0 ZLP DIEPCTL0 = 0x%x\n",
 		__func__, readl(&reg->device_regs.in_endp[EP0_CON].diepctl));
@@ -403,7 +410,6 @@ static void process_ep_out_intr(struct dwc2_udc *dev)
 	u32 ep_intr, ep_intr_status;
 	u8 ep_num = 0;
 	u32 ep_tsr = 0, xfer_size = 0;
-	u32 epsiz_reg = reg->device_regs.out_endp[ep_num].doeptsiz;
 	u32 req_size = sizeof(struct usb_ctrlrequest);
 
 	ep_intr = readl(&reg->device_regs.daint);
@@ -424,8 +430,12 @@ static void process_ep_out_intr(struct dwc2_udc *dev)
 			writel(ep_intr_status, &reg->device_regs.out_endp[ep_num].doepint);
 
 			if (ep_num == 0) {
+				if (dev->pdata->stm32h7_fs_phy &&
+				    (ep_intr_status & (DXEPINT_SETUP | DXEPINT_SETUP_RCVD)))
+					ep_intr_status &= ~DXEPINT_XFERCOMPL;
+
 				if (ep_intr_status & DOEPMSK_XFERCOMPLMSK) {
-					ep_tsr = readl(&epsiz_reg);
+					ep_tsr = readl(&reg->device_regs.out_endp[0].doeptsiz);
 					xfer_size = ep_tsr & DOEPTSIZ0_XFERSIZE_MASK;
 
 					if (xfer_size == req_size &&
@@ -553,12 +563,20 @@ static int dwc2_udc_irq(int irq, void *_dev)
 			"\tReset interrupt - (GOTGCTL):0x%x\n", usb_status);
 		writel(GINTSTS_USBRST, &reg->global_regs.gintsts);
 
+		if (dev->pdata->stm32h7_fs_phy) {
+			stop_activity(dev, dev->driver);
+			if (!reconfig_usbd(dev, true))
+				dwc2_udc_pre_setup();
+			goto out;
+		}
+
 		if (usb_status & (GOTGCTL_ASESVLD | GOTGCTL_BSESVLD)) {
 			if (reset_available) {
 				debug_cond(DEBUG_ISR,
 					"\t\tOTG core got reset (%d)!!\n",
 					reset_available);
-				reconfig_usbd(dev);
+				if (reconfig_usbd(dev, true))
+					goto out;
 				dev->ep0state = WAIT_FOR_SETUP;
 				reset_available = 0;
 				dwc2_udc_pre_setup();
@@ -578,6 +596,7 @@ static int dwc2_udc_irq(int irq, void *_dev)
 	if (intr_status & GINTSTS_OEPINT)
 		process_ep_out_intr(dev);
 
+out:
 	spin_unlock_irqrestore(&dev->lock, flags);
 
 	return IRQ_HANDLED;
@@ -1091,6 +1110,9 @@ static void dwc2_udc_ep_activate(struct dwc2_ep *ep)
 	/* If the EP is already active don't change the EP Control
 	 * register. */
 	if (!(ep_ctrl & DXEPCTL_USBACTEP)) {
+		if (ep->dev->pdata->stm32h7_fs_phy)
+			ep_ctrl &= ~DXEPCTL_EPDIS;
+
 		ep_ctrl = (ep_ctrl & ~DXEPCTL_EPTYPE_MASK) |
 			FIELD_PREP(DXEPCTL_EPTYPE_MASK, ep->bmAttributes);
 		ep_ctrl = (ep_ctrl & ~DXEPCTL_MPS_MASK) |
