@@ -41,6 +41,8 @@
 #define RCC_CR_PLL1RDY			BIT(25)
 #define RCC_CR_PLL2ON			BIT(26)
 #define RCC_CR_PLL2RDY			BIT(27)
+#define RCC_CR_PLL3ON			BIT(28)
+#define RCC_CR_PLL3RDY			BIT(29)
 
 #define RCC_CR_HSIDIV_MASK		GENMASK(4, 3)
 #define RCC_CR_HSIDIV_SHIFT		3
@@ -67,6 +69,7 @@
 #define RCC_PLLCKSELR_DIVM1_SHIFT	4
 #define RCC_PLLCKSELR_DIVM1_MASK	GENMASK(9, 4)
 #define RCC_PLLCKSELR_DIVM2_SHIFT	12
+#define RCC_PLLCKSELR_DIVM3_SHIFT	20
 #define RCC_PLLDIVR_DIVN_MASK		GENMASK(8, 0)
 #define RCC_PLLDIVR_DIVOUT_MASK		GENMASK(6, 0)
 #define RCC_PLLDIVR_DIVP_SHIFT		9
@@ -86,6 +89,8 @@
 #define RCC_PLLCFGR_DIVR1EN		BIT(18)
 #define RCC_PLLCFGR_PLL2RGE_SHIFT	6
 #define RCC_PLLCFGR_DIVR2EN		BIT(21)
+#define RCC_PLLCFGR_PLL3VCOSEL		BIT(9)
+#define RCC_PLLCFGR_DIVR3EN		BIT(24)
 
 #define RCC_D1CFGR_HPRE_MASK		GENMASK(3, 0)
 
@@ -499,8 +504,8 @@ static int configure_clocks(struct udevice *dev)
 		ret = stm32h7_enable_vos0(dev, pwr_base);
 		if (ret)
 			return ret;
-		pll_on |= RCC_CR_PLL2ON;
-		pll_ready |= RCC_CR_PLL2RDY;
+		pll_on |= RCC_CR_PLL2ON | RCC_CR_PLL3ON;
+		pll_ready |= RCC_CR_PLL2RDY | RCC_CR_PLL3RDY;
 	}
 
 	/* Stop PLLs after the system has switched to HSI. */
@@ -527,7 +532,8 @@ static int configure_clocks(struct udevice *dev)
 	pllckselr |= RCC_PLLCKSELR_PLLSRC_HSE;
 	pllckselr |= sys_pll_psc.divm << RCC_PLLCKSELR_DIVM1_SHIFT;
 	if (IS_ENABLED(CONFIG_TARGET_FK743M5_XIH6))
-		pllckselr |= 5 << RCC_PLLCKSELR_DIVM2_SHIFT;
+		pllckselr |= (5 << RCC_PLLCKSELR_DIVM2_SHIFT) |
+			     (25 << RCC_PLLCKSELR_DIVM3_SHIFT);
 	writel(pllckselr, &regs->pllckselr);
 
 	pll1divr |= (sys_pll_psc.divr - 1) << RCC_PLLDIVR_DIVR_SHIFT;
@@ -548,6 +554,11 @@ static int configure_clocks(struct udevice *dev)
 		       &regs->pll[PLL2].divr);
 		pllcfgr |= PLL1RGE_4_8_MHZ << RCC_PLLCFGR_PLL2RGE_SHIFT;
 		pllcfgr |= RCC_PLLCFGR_DIVR2EN;
+
+		/* PLL3: 25 / 25 * 330 / 10 = 33 MHz for LTDC. */
+		writel((10 - 1) << RCC_PLLDIVR_DIVR_SHIFT | (330 - 1),
+		       &regs->pll[PLL3].divr);
+		pllcfgr |= RCC_PLLCFGR_PLL3VCOSEL | RCC_PLLCFGR_DIVR3EN;
 	}
 	writel(pllcfgr, &regs->pllcfgr);
 
